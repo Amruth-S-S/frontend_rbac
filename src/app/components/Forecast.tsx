@@ -240,6 +240,26 @@ export default function Forecast() {
     return () => document.removeEventListener('mousedown', onClick);
   }, [filterColumnDropdownOpen]);
 
+  // Aggregation — sent to the API as "sum"/"mean", shown in the UI as "Sum"/"Average"
+  // (the API's own wording is "mean", not "average").
+  const [aggregation, setAggregation] = useState<'sum' | 'mean'>('sum');
+  const AGGREGATION_OPTIONS: { value: 'sum' | 'mean'; label: string }[] = [
+    { value: 'sum', label: 'Sum' },
+    { value: 'mean', label: 'Average' },
+  ];
+  const [aggregationDropdownOpen, setAggregationDropdownOpen] = useState(false);
+  const aggregationDropdownRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aggregationDropdownOpen) return;
+    const onClick = (e: MouseEvent) => {
+      if (aggregationDropdownRef.current && !aggregationDropdownRef.current.contains(e.target as Node)) {
+        setAggregationDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [aggregationDropdownOpen]);
+
   const handleSelectFilterColumn = async (col: string) => {
     setFilterColumn(col);
     setSelectedFilterValues([]);
@@ -376,6 +396,7 @@ export default function Forecast() {
         qs.set('filter_column', filterColumn);
         qs.set('filter_value', selectedFilterValues.join(','));
       }
+      qs.set('aggregation', aggregation);
       const res = await fetch(`/api/forecasting/tables/${encodeURIComponent(selectedTable)}?${qs.toString()}`);
       const json = await res.json();
       if (!res.ok) throw new Error(extractErrorMessage(json, 'Failed to load table data.'));
@@ -1052,6 +1073,36 @@ export default function Forecast() {
             </div>
           </div>
 
+          {/* Aggregation — shown as "Sum"/"Average" but sent to the API as "sum"/"mean". */}
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1.5">Aggregation</label>
+            <div className="relative" ref={aggregationDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setAggregationDropdownOpen(o => !o)}
+                className="w-full flex items-center justify-between h-[50px] px-3 border border-card-border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-accent"
+              >
+                <span className="truncate text-gray-900">
+                  {AGGREGATION_OPTIONS.find(o => o.value === aggregation)?.label}
+                </span>
+                <ChevronDown className={`w-4 h-4 text-gray-400 flex-shrink-0 transition-transform ${aggregationDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {aggregationDropdownOpen && (
+                <div className="absolute z-20 mt-1 w-full border border-card-border rounded-2xl bg-white shadow-xl p-1">
+                  {AGGREGATION_OPTIONS.map(o => (
+                    <button
+                      type="button"
+                      key={o.value}
+                      onClick={() => { setAggregation(o.value); setAggregationDropdownOpen(false); }}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-sm hover:bg-tint ${o.value === aggregation ? 'bg-tint text-accent font-bold' : 'text-gray-900'}`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {!useDateColumn ? (
