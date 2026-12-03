@@ -1429,7 +1429,7 @@ export default function Forecast() {
               max={52}
               value={periods}
               onChange={e => setPeriods(Math.max(1, Number(e.target.value) || 1))}
-              className="w-24 h-[50px] px-3 border border-card-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+              className="w-24 h-[50px] px-3 border border-card-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
           </div>
           <button

@@ -245,7 +245,7 @@ function ForecastViewTableInner() {
                 value={rowLimit}
                 onChange={e => setRowLimit(Math.max(1, Math.min(1000, Number(e.target.value) || 1)))}
                 disabled={loading}
-                className="w-full h-[50px] px-3 border border-card-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:bg-gray-50"
+                className="w-full h-[50px] px-3 border border-card-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-accent disabled:bg-gray-50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
             </div>
             <button

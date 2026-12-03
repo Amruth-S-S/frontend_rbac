@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import loginImage from '../Login/logo.jpg';
+import loginImage from '../assets/onevega_ai.png';
 import './Login.css';
 import { toast, ToastContainer } from 'react-toastify';
 import Spinner from '../components/Spinner';

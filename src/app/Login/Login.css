@@ -117,8 +117,9 @@ body, html {
 }
 
 .form-container .logo {
+    display: block;
     max-width: 150px;
-    margin-bottom: 20px;
+    margin: 0 auto 20px;
 }
 
 .form-container h2 {
@@ -660,8 +661,9 @@ button[type="submit"]:disabled {
     }
 
     .form-container .logo {
+        display: block;
         max-width: 120px;
-        margin-bottom: 15px;
+        margin: 0 auto 15px;
     }
 
     .form-container h2,

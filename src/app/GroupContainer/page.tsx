@@ -4529,7 +4529,6 @@ const SpeechRecognition =
                     {tab.label}
                   </button>
                 ))}
-                {!hideUsRestrictedTabs && <LiveData />}
                 <button
                   key="doctodata"
                   className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-all duration-200 text-[11px] whitespace-nowrap border border-transparent ${activeTab === "doctodata"
@@ -4541,6 +4540,7 @@ const SpeechRecognition =
                   <FileScan size={12} className="flex-shrink-0" />
                   Doc To Data
                 </button>
+                {!hideUsRestrictedTabs && <LiveData />}
                 </div>
                 <button
                   onClick={() => scrollTabBar('right')}

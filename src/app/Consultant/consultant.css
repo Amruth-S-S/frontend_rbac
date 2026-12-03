@@ -6,7 +6,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 24px;
-  height: 64px;
+  height: 88px;
   position: sticky;
   top: 0;
   z-index: 50;
@@ -21,7 +21,7 @@
 }
 
 .consultant-logo-img {
-  width: 120px;
+  width: 84px;
   height: auto;
   object-fit: contain;
 }
@@ -351,8 +351,8 @@
 }
 
 @media screen and (max-width: 480px) {
-  .consultant-navbar { padding: 0 12px; height: 56px; }
-  .consultant-logo-img { width: 100px; }
+  .consultant-navbar { padding: 0 12px; height: 72px; }
+  .consultant-logo-img { width: 68px; }
   .consultant-main-logo { width: 160px; }
   .consultant-cards-container { flex-direction: column; align-items: center; width: 100%; }
   .consultant-card { width: 100%; max-width: 280px; }
