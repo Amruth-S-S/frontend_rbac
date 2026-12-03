@@ -22,7 +22,7 @@ import React from "react";
 import { saveAs } from 'file-saver';
 import * as XLSX from 'xlsx';
 // import { useDropzone } from "react-dropzone";
-import { PencilIcon, TrashIcon, PlusIcon, CheckIcon, ChevronUpIcon, ChevronDownIcon, Edit, Sparkles, LayoutGrid, MousePointerClick, Users, ArrowRight, Table2, FileText, MessageSquare, BookOpen, Database, Filter, TrendingUp, FileBarChart } from 'lucide-react';
+import { PencilIcon, TrashIcon, PlusIcon, CheckIcon, ChevronUpIcon, ChevronDownIcon, Edit, Sparkles, LayoutGrid, MousePointerClick, Users, ArrowRight, Table2, FileText, MessageSquare, BookOpen, Database, Filter, TrendingUp, FileBarChart , FileScan } from 'lucide-react';
 import { Pie, Bar, Line } from "react-chartjs-2";
 import { MdArrowDropDown, MdArrowDropUp } from 'react-icons/md';
 import {
@@ -51,6 +51,7 @@ import KpiUpdates from "../components/KpiUpdates";
 import dynamic from "next/dynamic";
 const ReportComponent = dynamic(() => import("../components/ReportComponent"), { ssr: false });
 const LiveData = dynamic(() => import("../components/LiveData"), { ssr: false });
+const DocumentExtraction = dynamic(() => import("../components/DocumentExtraction"), { ssr: false });
 
 ChartJS.register(
   ArcElement,
@@ -4664,6 +4665,17 @@ const SpeechRecognition =
                     </button>
                   ))}
                   <LiveData />
+                  <button
+                    key="doctodata"
+                    className={`flex-shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-medium transition-all duration-200 text-xs whitespace-nowrap border border-transparent ${activeTab === "doctodata"
+                      ? "bg-blue-600 text-white shadow-sm"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200 hover:text-blue-600"
+                      }`}
+                    onClick={() => setActiveTab("doctodata")}
+                  >
+                    <FileScan size={12} className="flex-shrink-0" />
+                    Doc To Data
+                  </button>
                 </div>
                 <button
                   onClick={() => scrollTabBar('right')}
@@ -4694,6 +4706,7 @@ const SpeechRecognition =
                       // { key: "timeline",   label: t("tabs.timelineSettings") },
                       { key: "kpi",           label: t("tabs.kpiUpdates") },
                       { key: "report",        label: t("tabs.reports") },
+                      { key: "doctodata",     label: "Doc To Data" },
                     ].find((tab) => tab.key === activeTab)?.label ?? t("header.selectScreen")}
                   </span>
                   <span className="ml-2 text-gray-400 text-xs">{isMobileMenuOpen ? "▲" : "▼"}</span>
@@ -4715,6 +4728,7 @@ const SpeechRecognition =
                         // { key: "timeline",   label: t("tabs.timelineSettings") },
                         { key: "kpi",           label: t("tabs.kpiUpdates") },
                         { key: "report",        label: t("tabs.reports") },
+                        { key: "doctodata",     label: "Doc To Data" },
                       ].map((tab) => (
                         <button
                           key={tab.key}
@@ -8013,6 +8027,8 @@ const SpeechRecognition =
         {activeTab === "report" && (
           <ReportComponent />
         )}
+
+        {activeTab === "doctodata" && <DocumentExtraction />}
 
       </div>
     </div >

@@ -22,7 +22,7 @@ import React from "react";
 import { saveAs } from 'file-saver';
 import * as XLSX from 'xlsx';
 // import { useDropzone } from "react-dropzone";
-import { PencilIcon, TrashIcon, PlusIcon, CheckIcon, ChevronUpIcon, ChevronDownIcon, Edit, Sparkles, LayoutGrid, MousePointerClick, MessageCircle, Users, AlertTriangle, Loader2, Table2, FileText, MessageSquare, BookOpen, Database, Filter, TrendingUp, FileBarChart, Receipt } from 'lucide-react';
+import { PencilIcon, TrashIcon, PlusIcon, CheckIcon, ChevronUpIcon, ChevronDownIcon, Edit, Sparkles, LayoutGrid, MousePointerClick, MessageCircle, Users, AlertTriangle, Loader2, Table2, FileText, MessageSquare, BookOpen, Database, Filter, TrendingUp, FileBarChart, Receipt , FileScan } from 'lucide-react';
 import { Pie, Bar, Line } from "react-chartjs-2";
 import { MdArrowDropDown, MdArrowDropUp } from 'react-icons/md';
 import {
@@ -54,6 +54,7 @@ import TransactionData from "../components/transactionData";
 import dynamic from "next/dynamic";
 const ReportComponent = dynamic(() => import("../components/ReportComponent"), { ssr: false });
 const LiveData = dynamic(() => import("../components/LiveData"), { ssr: false });
+const DocumentExtraction = dynamic(() => import("../components/DocumentExtraction"), { ssr: false });
 const Forecast = dynamic(() => import("../components/Forecast"), { ssr: false });
 
 ChartJS.register(
@@ -4516,6 +4517,17 @@ const SpeechRecognition =
                   </button>
                 ))}
                 {!hideUsRestrictedTabs && <LiveData />}
+                <button
+                  key="doctodata"
+                  className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full font-medium transition-all duration-200 text-[11px] whitespace-nowrap border border-transparent ${activeTab === "doctodata"
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200 hover:text-blue-600"
+                    }`}
+                  onClick={() => setActiveTab("doctodata")}
+                >
+                  <FileScan size={12} className="flex-shrink-0" />
+                  Doc To Data
+                </button>
                 </div>
                 <button
                   onClick={() => scrollTabBar('right')}
@@ -4548,6 +4560,7 @@ const SpeechRecognition =
                       { key: "transactionData", label: "Transaction Data" },
                       { key: "forecast",      label: "Forecast" },
                       { key: "report",        label: t("tabs.reports") },
+                      { key: "doctodata",     label: "Doc To Data" },
                     ].filter((tab) => !(hideUsRestrictedTabs && (tab.key === "report" || tab.key === "kpi" || tab.key === "transactionData"))).find((tab) => tab.key === activeTab)?.label ?? t("header.selectScreen")}
                   </span>
                   <span className="ml-2 text-gray-400 text-xs">{isMobileMenuOpen ? "▲" : "▼"}</span>
@@ -4571,6 +4584,7 @@ const SpeechRecognition =
                         { key: "transactionData", label: "Transaction Data" },
                         { key: "forecast",      label: "Forecast" },
                         { key: "report",        label: t("tabs.reports") },
+                        { key: "doctodata",     label: "Doc To Data" },
                       ].filter((tab) => !(hideUsRestrictedTabs && (tab.key === "report" || tab.key === "kpi" || tab.key === "transactionData"))).map((tab) => (
                         <button
                           key={tab.key}
@@ -8388,6 +8402,8 @@ const SpeechRecognition =
         {activeTab === "report" && !hideUsRestrictedTabs && (
           <ReportComponent blueHeaders />
         )}
+
+        {activeTab === "doctodata" && <DocumentExtraction />}
 
       </div>
 
