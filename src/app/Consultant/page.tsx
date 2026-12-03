@@ -1,7 +1,7 @@
 "use client"
 import Image from 'next/image';
 import './consultant.css'
-import loginImage from '../assets/logo.jpg';
+import loginImage from '../assets/onevega_ai.png';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Settings, Menu, X } from 'lucide-react';

@@ -343,7 +343,7 @@ function GroupContainerPage() {
   }, [translatedPromptDisplay, selectedPrompt, isResultModalOpen]);
   const [, setLoadingPromptPlay] = useState<string | null>(null);
   const [loadingPromptsRepository,] = useState(false);
-  const [activeTab, setActiveTab] = useState("prompts"); // State to manage active tab
+  const [activeTab, setActiveTab] = useState("master"); // State to manage active tab — Master Data opens first
   // Which panel the "Master Data" tab shows — the master-data tables, or currency settings.
   const [masterDataView, setMasterDataView] = useState<"table" | "currency">("table");
   // The tab bar scrolls horizontally once there are more tabs than fit — these
@@ -3510,6 +3510,11 @@ const SpeechRecognition =
   // get_all_tables_with_files call removed — Manage Tables no longer fetches rows.
 
 
+  // Tracks which board the last prompts fetch was for, so the "open Manage Prompts
+  // if this board already has prompts" jump below only fires on an actual board
+  // switch — not on every manual refresh (promptsRefreshKey) while already browsing.
+  const promptsFetchedForBoardRef = useRef<string | null>(null);
+
   useEffect(() => {
 
     const fetchPrompts = async () => {
@@ -3540,6 +3545,14 @@ const SpeechRecognition =
         // console.log("Fetched prompts data:", data);
 
         setPrompts(data);
+
+        // Board switch (not just a manual prompts refresh): jump straight to Manage
+        // Prompts if this board already has prompts, otherwise leave the default
+        // (Master Data) tab as-is.
+        if (promptsFetchedForBoardRef.current !== boardId) {
+          promptsFetchedForBoardRef.current = boardId;
+          if (data.length > 0) setActiveTab("prompts");
+        }
 
         // Reload generatedPromptIds right here so G1 labels always show
         // even after login/logout or CXO navigation
@@ -4493,11 +4506,11 @@ const SpeechRecognition =
                 </button>
                 <div ref={tabBarRef} className="flex-1 flex items-center gap-1.5 p-1 overflow-x-auto" style={{ scrollbarWidth: 'thin', scrollbarColor: '#313b96 #f1f1f1' }}>
                 {[
+                  { key: "master",        label: t("tabs.masterData"),        Icon: Database },
                   { key: "tables",        label: t("tabs.manageTables"),      Icon: Table2 },
                   { key: "documentation", label: t("tabs.aiDocumentation"),   Icon: FileText },
                   { key: "prompts",       label: t("tabs.managePrompts"),     Icon: MessageSquare },
                   { key: "repository",    label: t("tabs.promptsRepository"), Icon: BookOpen },
-                  { key: "master",        label: t("tabs.masterData"),        Icon: Database },
                   { key: "parameter",     label: "Manage Filter",             Icon: Filter },
                   // { key: "kpi",           label: t("tabs.kpiUpdates") },
                   { key: "transactionData", label: "Transaction Data",        Icon: Receipt },
@@ -4546,6 +4559,7 @@ const SpeechRecognition =
                 >
                   <span>
                     {[
+                      { key: "master",        label: t("tabs.masterData") },
                       { key: "tables",        label: t("tabs.manageTables") },
                       { key: "documentation", label: t("tabs.aiDocumentation") },
                       { key: "prompts",       label: t("tabs.managePrompts") },
@@ -4553,7 +4567,6 @@ const SpeechRecognition =
 
                       // { key: "tally",      label: "Manage ETL" },
 
-                      { key: "master",        label: t("tabs.masterData") },
                       // { key: "parameter",  label: t("tabs.parameterSettings") },
                       // { key: "timeline",   label: t("tabs.timelineSettings") },
                       // { key: "kpi",           label: t("tabs.kpiUpdates") },
@@ -4570,6 +4583,7 @@ const SpeechRecognition =
                   <div className="mt-1 bg-white border border-gray-200 rounded-lg shadow-md z-50">
                     <div className="p-1.5 space-y-0.5 max-h-52 overflow-y-auto">
                       {[
+                        { key: "master",        label: t("tabs.masterData") },
                         { key: "tables",        label: t("tabs.manageTables") },
                         { key: "documentation", label: t("tabs.aiDocumentation") },
                         { key: "prompts",       label: t("tabs.managePrompts") },
@@ -4577,7 +4591,6 @@ const SpeechRecognition =
 
                         // { key: "tally",      label: "Manage ETL" },
 
-                        { key: "master",        label: t("tabs.masterData") },
                         // { key: "parameter",  label: t("tabs.parameterSettings") },
                         // { key: "timeline",   label: t("tabs.timelineSettings") },
                         // { key: "kpi",           label: t("tabs.kpiUpdates") },
