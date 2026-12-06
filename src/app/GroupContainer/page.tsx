@@ -54,6 +54,7 @@ import TransactionData from "../components/transactionData";
 import dynamic from "next/dynamic";
 const ReportComponent = dynamic(() => import("../components/ReportComponent"), { ssr: false });
 const LiveData = dynamic(() => import("../components/LiveData"), { ssr: false });
+const CustomerLiveData = dynamic(() => import("../components/CustomerLiveData"), { ssr: false });
 const DocumentExtraction = dynamic(() => import("../components/DocumentExtraction"), { ssr: false });
 const Forecast = dynamic(() => import("../components/Forecast"), { ssr: false });
 
@@ -4541,6 +4542,7 @@ const SpeechRecognition =
                   Doc To Data
                 </button>
                 {!hideUsRestrictedTabs && <LiveData />}
+                {!hideUsRestrictedTabs && <CustomerLiveData />}
                 </div>
                 <button
                   onClick={() => scrollTabBar('right')}
