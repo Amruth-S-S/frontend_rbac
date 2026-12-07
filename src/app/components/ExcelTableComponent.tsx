@@ -586,14 +586,15 @@ const ExcelTableComponent = ({ boardId, onSwitchToCurrency, blueHeaders = false 
     setSavingField(true);
     try {
       if (field.originalFieldName && field.originalFieldName !== "") {
-        // UPDATE — PUT /api/master-data/{id}/fields/{field_name}
+        // UPDATE — PUT /api/master-data/{settings_id}/fields/{field_name}
+        // The API's body schema is only field_description / field_value / is_required
+        // (field_value may be a string or an array) — field name, datatype and length
+        // aren't part of this endpoint, so they're left out rather than sent as
+        // unrecognized keys (which is what was causing the 400 here).
         const body = {
-          new_field_name: field.fieldName,
-          new_field_description: field.fieldDescription,
-          new_field_datatype: field.fieldType,
-          new_field_value: field.fieldValue,
-          new_field_length: parseInt(field.fieldLength) || 0,
-          new_is_required: false,
+          field_description: field.fieldDescription,
+          field_value: field.fieldValue || null,
+          is_required: false,
         };
         const res = await fetch(
           `${API_BASE_URL}/api/master-data/${tableId}/fields/${encodeURIComponent(field.originalFieldName)}`,
@@ -606,7 +607,14 @@ const ExcelTableComponent = ({ boardId, onSwitchToCurrency, blueHeaders = false 
             body: JSON.stringify(body),
           },
         );
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(
+            typeof err.detail === "string"
+              ? err.detail
+              : err.detail?.[0]?.msg || `HTTP ${res.status}`,
+          );
+        }
         showToast("Field updated!", "success");
       } else {
         // ✅ API requires fields wrapped in a "fields" array
