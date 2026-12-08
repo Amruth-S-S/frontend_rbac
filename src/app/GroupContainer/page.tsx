@@ -6090,28 +6090,9 @@ const SpeechRecognition =
           <div className="max-w-[1400px] mx-auto px-3 py-2 sm:py-4">
             {/* Header */}
             <div className="flex flex-col gap-2 mb-3 sm:flex-row sm:justify-between sm:items-center sm:mb-4">
-              {/* Title + slot indicators */}
+              {/* Title */}
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-sm font-semibold text-gray-700">Data Sources</h2>
-                {dataSources.length > 0 && (
-                  <>
-                    <span className="text-xs text-gray-400">
-                      ({dataSources.length}/{dataSources[0]?.total_slots || 4} slots)
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {Array.from({ length: dataSources[0]?.total_slots || 4 }, (_, i) => {
-                        const filled = dataSources.find(s => s.slot_number === i + 1);
-                        return (
-                          <div
-                            key={i}
-                            className={`w-5 h-1.5 rounded-full ${filled ? "bg-blue-500" : "bg-gray-200"}`}
-                            title={filled ? `Slot ${i + 1}: ${filled.source_name}` : `Slot ${i + 1}: Empty`}
-                          />
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
               </div>
 
               {/* Action buttons */}
