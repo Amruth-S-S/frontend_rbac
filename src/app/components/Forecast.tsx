@@ -104,8 +104,11 @@ export default function Forecast() {
   const [columnsLoading, setColumnsLoading] = useState(false);
   // Numeric-only columns, for the Target column picker specifically — a forecast
   // target has to be numeric, so it's fetched from /columns_numeric instead of the
-  // general /columns list used by Date column / Filter column / Selected columns.
+  // general /columns list used by Filter column / Selected columns.
   const [numericColumnsByTable, setNumericColumnsByTable] = useState<Record<string, string[]>>({});
+  // Datetime-only columns, for the Date column picker specifically — fetched from
+  // /columns_datetime for whichever table is currently selected.
+  const [datetimeColumnsByTable, setDatetimeColumnsByTable] = useState<Record<string, string[]>>({});
 
   const loadTables = useCallback(async () => {
     setTablesLoading(true);
@@ -177,6 +180,16 @@ export default function Forecast() {
     setNumericColumnsByTable(prev => ({ ...prev, [t]: cols }));
     return cols;
   }, [numericColumnsByTable]);
+
+  const fetchDatetimeColumnsFor = useCallback(async (t: string): Promise<string[]> => {
+    if (datetimeColumnsByTable[t]) return datetimeColumnsByTable[t];
+    const res = await fetch(`/api/forecasting/tables/${encodeURIComponent(t)}/columns_datetime`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(extractErrorMessage(json, `Failed to load datetime columns for ${t}.`));
+    const cols: string[] = Array.isArray(json?.columns) ? json.columns : [];
+    setDatetimeColumnsByTable(prev => ({ ...prev, [t]: cols }));
+    return cols;
+  }, [datetimeColumnsByTable]);
 
   const isEligible = (t: string) => REQUIRED_COLUMNS.every(c => (columnsByTable[t] || []).includes(c));
 
@@ -284,9 +297,12 @@ export default function Forecast() {
 
   const selectedColumns = columnsByTable[selectedTable] || [];
   // Target column is restricted to numeric columns (/columns_numeric) — a forecast
-  // target has to be numeric, unlike Date column / Filter column / Selected columns,
-  // which still use the full column list above.
+  // target has to be numeric, unlike Filter column / Selected columns, which still
+  // use the full column list above.
   const targetColumnOptions = numericColumnsByTable[selectedTable] || [];
+  // Date column is restricted to datetime columns (/columns_datetime) for whichever
+  // table is currently selected.
+  const dateColumnOptions = datetimeColumnsByTable[selectedTable] || [];
   const selectedEligible = selectedTable ? isEligible(selectedTable) : false;
   // Every column the backend returns is filterable — same list as Selected columns,
   // not just the ones outside GUID/Date/Amount.
@@ -368,7 +384,7 @@ export default function Forecast() {
     if (!t) return;
     setColumnsLoading(true);
     try {
-      const [cols] = await Promise.all([fetchColumnsFor(t), fetchNumericColumnsFor(t)]);
+      const [cols] = await Promise.all([fetchColumnsFor(t), fetchNumericColumnsFor(t), fetchDatetimeColumnsFor(t)]);
       // Default to the columns the API actually needs, but leave it freely editable.
       setSelectedColumnsForLoad(REQUIRED_COLUMNS.filter(c => cols.includes(c)));
     } catch (err: any) {
@@ -1165,7 +1181,9 @@ export default function Forecast() {
           </div>
         ) : (
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {/* Date column — single choice, same column list + dropdown pattern as Filter column */}
+            {/* Date column — single choice, same dropdown pattern as Filter column, but
+                restricted to datetime columns (/columns_datetime) like Target column is
+                restricted to numeric ones. */}
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1.5">Date column</label>
               <div className="relative" ref={dateColumnDropdownRef}>
@@ -1182,7 +1200,7 @@ export default function Forecast() {
                 </button>
                 {dateColumnDropdownOpen && selectedTable && !columnsLoading && (
                   <div className="absolute z-20 mt-1 w-full max-h-64 overflow-y-auto border border-card-border rounded-2xl bg-white shadow-xl p-1">
-                    {selectedColumns.map(c => (
+                    {dateColumnOptions.length > 0 ? dateColumnOptions.map(c => (
                       <button
                         type="button"
                         key={c}
@@ -1191,7 +1209,9 @@ export default function Forecast() {
                       >
                         {c}
                       </button>
-                    ))}
+                    )) : (
+                      <div className="px-2.5 py-1.5 text-sm text-gray-400">No datetime columns found.</div>
+                    )}
                   </div>
                 )}
               </div>
