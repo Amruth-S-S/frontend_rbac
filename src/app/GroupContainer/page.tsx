@@ -2374,7 +2374,40 @@ useEffect(() => {
         const errText = await urlRes.text();
         throw new Error(errText || `Failed to start upload (${urlRes.status})`);
       }
-      const { gcs_path } = await urlRes.json();
+      const { gcs_path, session_url, content_type } = await urlRes.json();
+
+      // Step 2 -- PUT the actual file bytes straight to GCS using the session URL.
+      // This goes directly to storage.googleapis.com, not through our backend.
+      //
+      // Known GCS quirk (confirmed by direct testing against this exact bucket):
+      // the resumable-upload "finalize" PUT response doesn't include
+      // Access-Control-Allow-Origin even when the bucket's CORS config is
+      // otherwise correct -- so the browser blocks fetch() from reading it and
+      // reports the request as failed, even though the file has already been
+      // fully written to GCS by that point. Rather than fail the whole upload on
+      // that known false negative, just log it and continue -- the confirm-csv-upload
+      // step (fired later when the Approve modal is submitted) re-downloads the
+      // file from GCS server-side to verify it, making that the real authority on
+      // whether the upload actually went through.
+      if (session_url) {
+        try {
+          const putRes = await fetch(session_url, {
+            method: "PUT",
+            headers: { "Content-Type": content_type || csvUploadFile.type || "text/csv" },
+            body: csvUploadFile,
+          });
+          if (!putRes.ok) {
+            throw new Error(`Upload to storage failed (HTTP ${putRes.status})`);
+          }
+        } catch (putError) {
+          console.warn(
+            `PUT to storage for "${csvUploadFile.name}" was reported as blocked by the browser ` +
+            `(likely the known GCS CORS gap on this response) -- continuing to confirm-upload, ` +
+            `which will fail properly if the file genuinely isn't there.`,
+            putError
+          );
+        }
+      }
 
       toast.success(`"${csvUploadFile.name}" uploaded -- fill in the details to finish.`);
       setStagedCsvUpload({ filename: csvUploadFile.name, gcsPath: gcs_path });

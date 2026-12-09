@@ -2223,15 +2223,51 @@ useEffect(() => {
         const errText = await urlRes.text();
         throw new Error(errText || `Failed to start upload (${urlRes.status})`);
       }
-      const { gcs_path } = await urlRes.json();
+      const { gcs_path, session_url, content_type } = await urlRes.json();
+
+      // Step 2 -- PUT the actual file bytes straight to GCS using the session URL.
+      // This goes directly to storage.googleapis.com, not through our backend.
+      //
+      // Known GCS quirk (confirmed by direct testing against this exact bucket):
+      // the resumable-upload "finalize" PUT response doesn't include
+      // Access-Control-Allow-Origin even when the bucket's CORS config is
+      // otherwise correct -- so the browser blocks fetch() from reading it and
+      // reports the request as failed, even though the file has already been
+      // fully written to GCS by that point. Rather than fail the whole upload on
+      // that known false negative, just log it and continue -- the confirm-csv-upload
+      // step (fired later when the Approve modal is submitted) re-downloads the
+      // file from GCS server-side to verify it, making that the real authority on
+      // whether the upload actually went through.
+      if (session_url) {
+        try {
+          const putRes = await fetch(session_url, {
+            method: "PUT",
+            headers: { "Content-Type": content_type || csvUploadFile.type || "text/csv" },
+            body: csvUploadFile,
+          });
+          if (!putRes.ok) {
+            throw new Error(`Upload to storage failed (HTTP ${putRes.status})`);
+          }
+        } catch (putError) {
+          console.warn(
+            `PUT to storage for "${csvUploadFile.name}" was reported as blocked by the browser ` +
+            `(likely the known GCS CORS gap on this response) -- continuing to confirm-upload, ` +
+            `which will fail properly if the file genuinely isn't there.`,
+            putError
+          );
+        }
+      }
 
       toast.success(`"${csvUploadFile.name}" uploaded -- fill in the details to finish.`);
       setStagedCsvUpload({ filename: csvUploadFile.name, gcsPath: gcs_path });
       handleCloseCsvUploadModal();
-      setApproveSourceName("");
-      setApproveTableName("");
-      setApproveTableDescription("");
-      setApproveMonthYear("");
+      // Source Name / Table Name take the filename as-is, and Month/Year defaults
+      // to today — only Table Name, Table Description and the date are shown as
+      // editable/visible fields in the Approve modal.
+      setApproveSourceName(csvUploadFile.name);
+      setApproveTableName(csvUploadFile.name);
+      setApproveTableDescription(csvUploadFile.name);
+      setApproveMonthYear(new Date().toISOString().slice(0, 10));
       setIsCsvApproveModalOpen(true);
     } catch (error: any) {
       console.error("CSV upload error:", error);
@@ -6788,40 +6824,21 @@ const SpeechRecognition =
                 automatically from step 1/2; the user fills in the rest and Save runs
                 confirm-csv-upload. ── */}
             {isCsvApproveModalOpen && stagedCsvUpload && (
-              <div className="fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center z-50 px-3">
-                <div className="bg-white rounded-lg shadow-lg w-full max-w-sm p-4">
-                  <h3 className="text-base font-semibold mb-4">Approve CSV Upload</h3>
-                  <form onSubmit={handleConfirmCsvUpload} className="space-y-3">
+              <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-3">
+                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+                  <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
                     <div>
-                      <label className="block text-gray-700 text-xs font-bold mb-1.5">Filename</label>
-                      <div className="border rounded w-full py-2 px-3 text-xs bg-gray-50 truncate text-gray-500">
-                        {stagedCsvUpload.filename}
-                      </div>
+                      <h3 className="text-base font-bold text-gray-800">Approve CSV Upload</h3>
+                      <p className="text-xs text-gray-400 mt-0.5">Fill in the details to finish</p>
                     </div>
+                    <button onClick={handleCloseCsvApproveModal} className="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                  </div>
+
+                  <form onSubmit={handleConfirmCsvUpload} className="px-6 py-4 space-y-3">
                     <div>
-                      <label className="block text-gray-700 text-xs font-bold mb-1.5">GCS Path</label>
-                      <div className="border rounded w-full py-2 px-3 text-xs bg-gray-50 truncate text-gray-500">
-                        {stagedCsvUpload.gcsPath}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-gray-700 text-xs font-bold mb-1.5">
-                        Source Name
-                      </label>
-                      <input
-                        type="text"
-                        value={approveSourceName}
-                        onChange={(e) => setApproveSourceName(e.target.value)}
-                        required
-                        disabled={isApprovingCsv}
-                        placeholder="Name shown in the data source list"
-                        className="border rounded w-full py-2 px-3 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:bg-gray-100"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700 text-xs font-bold mb-1.5">
-                        Table Name
-                      </label>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Table Name</label>
                       <input
                         type="text"
                         value={approveTableName}
@@ -6829,59 +6846,35 @@ const SpeechRecognition =
                         required
                         disabled={isApprovingCsv}
                         placeholder="Internal name for the data management record"
-                        className="border rounded w-full py-2 px-3 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:bg-gray-100"
+                        className="border border-gray-200 rounded-lg w-full py-2 px-3 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:bg-gray-50"
                       />
                     </div>
                     <div>
-                      <label className="block text-gray-700 text-xs font-bold mb-1.5">
-                        Table Description (optional)
-                      </label>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Table Description (optional)</label>
                       <input
                         type="text"
                         value={approveTableDescription}
                         onChange={(e) => setApproveTableDescription(e.target.value)}
                         disabled={isApprovingCsv}
-                        className="border rounded w-full py-2 px-3 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:bg-gray-100"
+                        placeholder="Describe this table"
+                        className="border border-gray-200 rounded-lg w-full py-2 px-3 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:bg-gray-50"
                       />
                     </div>
                     <div>
-                      <label className="block text-gray-700 text-xs font-bold mb-1.5">
-                        Month / Year
-                      </label>
-                      <input
-                        type="date"
-                        value={approveMonthYear}
-                        onChange={(e) => setApproveMonthYear(e.target.value)}
-                        required
-                        disabled={isApprovingCsv}
-                        className="border rounded w-full py-2 px-3 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:bg-gray-100"
-                      />
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Date</label>
+                      <div className="border border-gray-200 rounded-lg w-full py-2 px-3 text-xs bg-gray-50 truncate text-gray-500">
+                        {approveMonthYear
+                          ? new Date(`${approveMonthYear}T00:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+                          : '—'}
+                      </div>
                     </div>
-                    <div className="flex gap-2 pt-1">
-                      <button
-                        type="submit"
-                        disabled={isApprovingCsv}
-                        className={`flex-1 text-white text-xs font-bold py-2 px-4 rounded focus:outline-none flex items-center justify-center gap-2 ${isApprovingCsv ? 'bg-green-300 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'
-                          }`}
-                      >
-                        {isApprovingCsv ? (
-                          <>
-                            <svg className="animate-spin h-3.5 w-3.5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                            </svg>
-                            Saving...
-                          </>
-                        ) : (
-                          'Save'
-                        )}
+                    <div className="flex gap-2 pt-2">
+                      <button type="submit" disabled={isApprovingCsv}
+                        className={`flex-1 text-white text-xs font-bold py-2 px-4 rounded-lg focus:outline-none flex items-center justify-center gap-2 ${isApprovingCsv ? 'bg-blue-300 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}`}>
+                        {isApprovingCsv ? 'Uploading...' : 'Upload'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={handleCloseCsvApproveModal}
-                        disabled={isApprovingCsv}
-                        className="flex-1 bg-gray-500 hover:bg-gray-700 text-white text-xs font-bold py-2 px-4 rounded focus:outline-none disabled:bg-gray-300 disabled:cursor-not-allowed"
-                      >
+                      <button type="button" onClick={handleCloseCsvApproveModal} disabled={isApprovingCsv}
+                        className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold py-2 px-4 rounded-lg focus:outline-none">
                         Cancel
                       </button>
                     </div>
