@@ -6435,10 +6435,7 @@ const SpeechRecognition =
                             <tr>
                               <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase">#</th>
                               <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase">Table Name</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase">Rows</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase hidden sm:table-cell">Cols</th>
                               <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase hidden sm:table-cell">Size</th>
-                              <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase hidden sm:table-cell">Created</th>
                               <th className="px-3 py-2 text-center text-xs font-medium text-gray-600 uppercase">Action</th>
                             </tr>
                           </thead>
@@ -6447,12 +6444,7 @@ const SpeechRecognition =
                               <tr key={table.table_name} className="hover:bg-blue-50 transition-colors">
                                 <td className="px-3 py-2 text-gray-400">{index + 1}</td>
                                 <td className="px-3 py-2 font-medium text-gray-800 max-w-[120px] truncate">{table.table_name}</td>
-                                <td className="px-3 py-2 text-gray-600">{table.row_count.toLocaleString()}</td>
-                                <td className="px-3 py-2 text-gray-600 hidden sm:table-cell">{table.column_count}</td>
                                 <td className="px-3 py-2 text-gray-600 hidden sm:table-cell">{table.size}</td>
-                                <td className="px-3 py-2 text-gray-600 hidden sm:table-cell">
-                                  {table.created_at ? new Date(table.created_at).toLocaleDateString() : "—"}
-                                </td>
                                 <td className="px-3 py-2 text-center">
                                   <button
                                     onClick={() => {

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useRouter, usePathname } from 'next/navigation';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useLanguage } from '../context/LanguageContext';
 import { translateBatch } from '../utils/translateService';
 import { isCsvUploadEnabled, setCsvUploadEnabled } from '../utils/csvUploadFlag';
@@ -161,6 +161,8 @@ const Sidebar: React.FC<SidebarProps> = ({ }) => {
   const [selectedBoard, setSelectedBoard] = useState<SelectedBoard>(null);
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const urlBoardId = searchParams.get('board_id');
 
   // Which dashboard flavor (Consultant vs CXO) the user is currently browsing —
   // stamped onto board links so GroupContainer shows the right label instead of
@@ -320,7 +322,6 @@ const Sidebar: React.FC<SidebarProps> = ({ }) => {
     let visible: typeof adminNavigationItems;
     if (orgRole === 'OWNER' || orgRole === 'SUPER_ADMIN') {
       visible = [
-        { id: 'users', label: 'User', href: '/UserList', roles: [] },
         { id: 'organization', label: 'Organization', href: '/Organization', roles: [] },
         { id: 'org-groups', label: 'Role', href: '/Groups', roles: [] },
       ];
@@ -857,7 +858,11 @@ const Sidebar: React.FC<SidebarProps> = ({ }) => {
   };
 
   // Logout now lives in UserProfileMenu.tsx (rendered in each page's header).
-  const handleBoardClick = (boardId: string) => { setActiveBoardId(boardId); closeMobileMenu(); };
+  const handleBoardClick = (boardId: string, mainBoardId: string) => {
+    setActiveBoardId(boardId);
+    closeMobileMenu();
+    router.push(`/GroupContainer?main_board_id=${mainBoardId}&board_id=${boardId}&screenRole=${currentScreenRole}`);
+  };
 
   // ─── Highlight search match ───────────────────────────────────────────────────
   const highlight = (text: string, query: string) =>
@@ -1040,18 +1045,14 @@ const Sidebar: React.FC<SidebarProps> = ({ }) => {
                                 return (
                                   <div
                                     key={boardId}
-                                    className={`flex items-center justify-between p-2 rounded-md cursor-pointer transition-all duration-200 group ${activeBoardId === boardId ? 'bg-blue-600/50 shadow-sm border border-blue-400/30' : 'hover:bg-blue-700/25'}`}
-                                    onClick={() => handleBoardClick(boardId)}
+                                    className={`flex items-center justify-between p-2 rounded-md cursor-pointer transition-all duration-200 group ${urlBoardId === boardId ? 'bg-blue-600/50 shadow-sm border border-blue-400/30' : 'hover:bg-blue-700/25'}`}
+                                    onClick={() => handleBoardClick(boardId, item.main_board_id)}
                                   >
-                                    <Link
-                                      href={{ pathname: '/GroupContainer', query: { main_board_id: item.main_board_id, board_id: boardId, screenRole: currentScreenRole } }}
-                                      onClick={closeMobileMenu}
-                                      className="flex-1 text-black text-xs font-medium truncate"
-                                    >
+                                    <span className="flex-1 text-black text-xs font-medium truncate">
                                       {searchQuery
                                         ? <span dangerouslySetInnerHTML={{ __html: highlight(board.name, searchQuery) }} />
                                         : (boardNameMap[board.name] || board.name)}
-                                    </Link>
+                                    </span>
                                     {!searchQuery.trim() && !isViewer && (
                                       <div className="flex space-x-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                                         <button
