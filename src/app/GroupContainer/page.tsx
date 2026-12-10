@@ -38,6 +38,7 @@ import {
   // ChartData,
 } from "chart.js";
 import Spinner from "../components/Spinner";
+import RunningLoading from "../components/RunningLoading";
 import { FiMic, FiSave } from "react-icons/fi";
 import { toast } from "react-toastify";
 import styles from "../CXO/CXO.module.css";
@@ -276,6 +277,13 @@ function GroupContainerPage() {
   const [translatedResultMessages, setTranslatedResultMessages] = useState<string[]>([]);
   const [translatedPromptDisplay, setTranslatedPromptDisplay] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  // Dedicated flag for the Run button specifically -- isLoading above is shared by
+  // Reprompt/Save/etc too, which should keep the small inline Spinner instead of the
+  // full "Running your prompt" card.
+  const [isRunningPromptNow, setIsRunningPromptNow] = useState(false);
+  // Lets the RunningLoading card's Stop button actually cancel the in-flight run_prompt_v5 call.
+  const runPromptAbortRef = useRef<AbortController | null>(null);
+  const handleStopRunningPrompt = () => { runPromptAbortRef.current?.abort(); };
   const [tableSortCol, setTableSortCol] = useState<number | null>(null);
   const [tableSortDir, setTableSortDir] = useState<'asc' | 'desc'>('asc');
   const [resultTableSearch, setResultTableSearch] = useState('');
@@ -3777,7 +3785,11 @@ const SpeechRecognition =
     // }
 
     setIsLoading(true);
+    setIsRunningPromptNow(true);
     setIsRunClicked(true); // Set to true when Run is clicked
+    // Clear the previous result right away -- otherwise it stays on screen under the
+    // loading card and looks like the new run already finished when it hasn't.
+    setRunResult(null);
 
     // Use English original for API — never send translated text to backend
     const apiPromptText = promptEnRef.current.trim() || newPromptName.trim();
@@ -3787,6 +3799,7 @@ const SpeechRecognition =
       console.error("Error: Prompt cannot be empty");
       toast.error("Please enter a valid prompt.");
       setIsLoading(false);
+      setIsRunningPromptNow(false);
       return;
     }
 
@@ -3794,8 +3807,12 @@ const SpeechRecognition =
       console.error("Error: Board ID is missing");
       toast.error("Board ID is required to run the prompt.");
       setIsLoading(false);
+      setIsRunningPromptNow(false);
       return;
     }
+
+    const abortController = new AbortController();
+    runPromptAbortRef.current = abortController;
 
     try {
       const url = new URL(
@@ -3823,6 +3840,7 @@ const SpeechRecognition =
           headers: {
             "X-API-Key": EXCEL_API_KEY
           },
+          signal: abortController.signal,
         }
       );
 
@@ -3875,8 +3893,10 @@ const SpeechRecognition =
         toast.error("No data was returned from the server.");
       }
     } catch (error: unknown) {
-      // Handle errors based on error type
-      if (axios.isAxiosError(error)) {
+      // Deliberate Stop-button cancellation -- not a real error, just quietly stop.
+      if (axios.isCancel(error)) {
+        toast.info("Prompt run stopped.");
+      } else if (axios.isAxiosError(error)) {
         console.error("Axios Error:", error.response?.data || error.message);
         toast.error(
           `Server Error (${error.response?.status || "Unknown"}): ${error.response?.data?.message || error.message || "An error occurred"
@@ -3891,6 +3911,8 @@ const SpeechRecognition =
       }
     } finally {
       setIsLoading(false); // Reset loading state after API call (success or error)
+      setIsRunningPromptNow(false);
+      runPromptAbortRef.current = null;
     }
   };
   // const closePopup = () => {
@@ -4768,6 +4790,29 @@ const SpeechRecognition =
             {/* Cards Grid */}
             <div className="w-full">
               <div className="max-w-[1400px] mx-auto px-3 py-3">
+                {isLoading && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
+                    {Array.from({ length: 8 }).map((_, i) => (
+                      <div key={i} className="border-2 border-card-border rounded-2xl shadow-sm p-4 bg-white animate-pulse flex flex-col justify-between" style={{ minHeight: '200px' }}>
+                        <div>
+                          <div className="flex items-center gap-1.5 mb-3">
+                            <div className="w-6 h-6 rounded-full bg-gray-200 flex-shrink-0" />
+                            <div className="h-5 w-24 rounded-full bg-gray-200" />
+                          </div>
+                          <div className="space-y-2">
+                            <div className="h-3 w-full rounded bg-gray-200" />
+                            <div className="h-3 w-5/6 rounded bg-gray-200" />
+                            <div className="h-3 w-2/3 rounded bg-gray-200" />
+                          </div>
+                        </div>
+                        <div className="flex gap-2 mt-3">
+                          <div className="h-7 w-16 rounded-lg bg-gray-200" />
+                          <div className="h-7 w-16 rounded-lg bg-gray-200" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {!isLoading && filteredPrompts.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 auto-rows-fr">
                     {filteredPrompts.map((prompt, _idx, arr) => {
@@ -6117,8 +6162,6 @@ const SpeechRecognition =
 
         )}
 
-        {isLoading && <Spinner />}
-
         {activeTab === "tables" && (
           <div className="max-w-[1400px] mx-auto px-3 py-2 sm:py-4">
             {/* Header */}
@@ -7437,8 +7480,13 @@ const SpeechRecognition =
                 </button>
               </div>
 
-              {/* Loading spinner */}
-              {isLoading && (
+              {/* Loading -- the full "Running your prompt" card while Run is in flight,
+                  the small inline Spinner for other actions (Reprompt/Save/etc) */}
+              {isRunningPromptNow ? (
+                <div className="mt-3">
+                  <RunningLoading onStop={handleStopRunningPrompt} />
+                </div>
+              ) : isLoading && (
                 <div className="flex justify-end mt-2">
                   <Spinner />
                 </div>

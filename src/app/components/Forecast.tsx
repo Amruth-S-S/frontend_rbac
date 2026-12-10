@@ -483,7 +483,7 @@ export default function Forecast() {
   // save_mode "all" only needs a table name; "single" also needs which model's
   // forecast to save, picked from /get_algorithms rather than typed freely.
   const [saveForecastModalOpen, setSaveForecastModalOpen] = useState(false);
-  const [saveMode, setSaveMode] = useState<'all' | 'single' | 'forecast'>('all');
+  const [saveMode, setSaveMode] = useState<'single' | 'forecast'>('forecast');
   const [saveTableName, setSaveTableName] = useState('');
   const [saveModelName, setSaveModelName] = useState('');
   const [algorithms, setAlgorithms] = useState<string[]>([]);
@@ -492,7 +492,7 @@ export default function Forecast() {
 
   const openSaveForecastModal = () => {
     setSaveTableName(selectedTable || '');
-    setSaveMode('all');
+    setSaveMode('forecast');
     setSaveModelName('');
     setSaveForecastModalOpen(true);
   };
@@ -1837,13 +1837,12 @@ export default function Forecast() {
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">Save mode</label>
                 <select
                   value={saveMode}
-                  onChange={e => { setSaveMode(e.target.value as 'all' | 'single' | 'forecast'); setSaveModelName(''); }}
+                  onChange={e => { setSaveMode(e.target.value as 'single' | 'forecast'); setSaveModelName(''); }}
                   disabled={savingForecast}
                   className="w-full h-[50px] px-3 border border-card-border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-accent disabled:bg-gray-50"
                 >
-                  <option value="all">All</option>
-                  <option value="single">Single</option>
-                  <option value="forecast">Forecast</option>
+                  <option value="single">Single Forecast</option>
+                  <option value="forecast">All Forecast</option>
                 </select>
               </div>
 

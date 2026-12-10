@@ -19,7 +19,7 @@ import {
   Legend,
 } from 'chart.js';
 import { Bar, Line, Pie } from 'react-chartjs-2';
-import Spinner from '../components/Spinner';
+import RunningLoading from '../components/RunningLoading';
 import { useRouter } from 'next/navigation';
 import { Menu, X, BarChart2, FileText, PieChart, TrendingUp, Database, Users, LayoutDashboard, BookOpen, Play, ChevronRight, ArrowUpDown, Maximize2, Sparkles, MessageSquare, Filter, ChevronLeft } from 'lucide-react';
 import KPIDashboard from '../Dashboard/page';
@@ -174,27 +174,36 @@ export default function CXO() {
   // Compares two cell strings smartly: numbers (currency/commas stripped) numerically,
   // else dates chronologically, else plain text alphabetically.
   const compareTableCells = (a: string, b: string): number => {
-    const na = parseFloat((a ?? '').replace(/[₹$,\s]/g, ''));
-    const nb = parseFloat((b ?? '').replace(/[₹$,\s]/g, ''));
-    if (!Number.isNaN(na) && !Number.isNaN(nb) && a?.trim() !== '' && b?.trim() !== '') return na - nb;
-    const da = Date.parse(a);
-    const db = Date.parse(b);
+    const sa = String(a ?? '');
+    const sb = String(b ?? '');
+    const na = parseFloat(sa.replace(/[₹$,\s]/g, ''));
+    const nb = parseFloat(sb.replace(/[₹$,\s]/g, ''));
+    if (!Number.isNaN(na) && !Number.isNaN(nb) && sa.trim() !== '' && sb.trim() !== '') return na - nb;
+    const da = Date.parse(sa);
+    const db = Date.parse(sb);
     if (!Number.isNaN(da) && !Number.isNaN(db)) return da - db;
-    return (a ?? '').localeCompare(b ?? '');
+    return sa.localeCompare(sb);
   };
   // A column is treated as numeric (right-aligned) when every non-empty cell in it
   // parses as a number once currency symbols/commas are stripped.
   const isNumericColumn = (rows: string[][], colIdx: number): boolean => {
-    const cells = rows.map(r => r[colIdx]).filter(c => (c ?? '').trim() !== '');
+    const cells = rows.map(r => String(r[colIdx] ?? '')).filter(c => c.trim() !== '');
     if (cells.length === 0) return false;
-    return cells.every(c => !Number.isNaN(parseFloat((c ?? '').replace(/[₹$,\s]/g, ''))));
+    return cells.every(c => !Number.isNaN(parseFloat(c.replace(/[₹$,\s]/g, ''))));
   };
   // Status-like cell values ("Under", "On Deck", etc.) render as a small pill instead
   // of plain text.
   const STATUS_PILL_VALUES = ['under', 'on deck', 'on-deck', 'ondeck'];
-  const isStatusPillValue = (cell: string): boolean => STATUS_PILL_VALUES.includes((cell ?? '').trim().toLowerCase());
+  const isStatusPillValue = (cell: string): boolean => STATUS_PILL_VALUES.includes(String(cell ?? '').trim().toLowerCase());
   const [translatedCxoResultMessages, setTranslatedCxoResultMessages] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  // Dedicated flag for the Run button specifically -- isLoading above is shared by
+  // Save/etc too, which should keep the small inline Spinner instead of the full
+  // "Running your prompt" card.
+  const [isRunningPromptNow, setIsRunningPromptNow] = useState(false);
+  // Lets the RunningLoading card's Stop button actually cancel the in-flight run request.
+  const runPromptAbortRef = useRef<AbortController | null>(null);
+  const handleStopRunningPrompt = () => { runPromptAbortRef.current?.abort(); };
   const [searchTerm, setSearchTerm] = useState("");
   const [filteredPrompt, setFilteredPrompt] = useState<Prompt[]>([]);
   // Track which prompt IDs are AI-generated (loaded from localStorage, same key as Container page)
@@ -408,14 +417,20 @@ export default function CXO() {
 
   const handleRunPrompt = async () => {
     setIsLoading(true);
+    setIsRunningPromptNow(true);
     setIsRunClicked(true);
-    if (!newPromptName?.trim()) { showToast("Please enter a valid prompt.", 'info'); setIsLoading(false); return; }
+    // Clear the previous result right away -- otherwise it stays on screen under the
+    // loading card and looks like the new run already finished when it hasn't.
+    setRunResult(null);
+    if (!newPromptName?.trim()) { showToast("Please enter a valid prompt.", 'info'); setIsLoading(false); setIsRunningPromptNow(false); return; }
+    const abortController = new AbortController();
+    runPromptAbortRef.current = abortController;
     try {
       if (isDemoBoard && selectedDemoBoardId !== null) {
         const url = new URL(`${API_BASE_URL}/demo/prompts/${selectedDemoBoardId}/run`);
         url.searchParams.append("input_text", newPromptName.trim());
         url.searchParams.append("use_cache", "true");
-        const response = await axios.post(url.href, null, { headers: { "X-API-Key": EXCEL_API_KEY } });
+        const response = await axios.post(url.href, null, { headers: { "X-API-Key": EXCEL_API_KEY }, signal: abortController.signal });
         if (response?.data) {
           setRunResult(response.data);
           if (response.data.message?.length > 0) setActiveTab("message");
@@ -423,7 +438,7 @@ export default function CXO() {
           else if (response.data.charts?.length > 0) setActiveTab("charts");
         } else { showToast("No data returned from the server."); }
       } else {
-        if (!selectedBoardId) { showToast("Board ID is required.", 'info'); setIsLoading(false); return; }
+        if (!selectedBoardId) { showToast("Board ID is required.", 'info'); setIsLoading(false); setIsRunningPromptNow(false); return; }
         const url = new URL(`${API_BASE_URL}/main-boards/boards/prompts/run_prompt_v4?`);
         url.searchParams.append("input_text", newPromptName.trim());
         url.searchParams.append("board_id", selectedBoardId);
@@ -431,7 +446,7 @@ export default function CXO() {
         url.searchParams.append("use_cache", "true");
         const response = await axios.post(url.href,
           { input_text: newPromptName.trim(), board_id: selectedBoardId, user_name: userData.userName || "Unknown User", use_cache: true },
-          { headers: { "X-API-Key": EXCEL_API_KEY } }
+          { headers: { "X-API-Key": EXCEL_API_KEY }, signal: abortController.signal }
         );
         if (response?.data) {
           setRunResult(response.data);
@@ -442,10 +457,11 @@ export default function CXO() {
         } else { showToast("No data was returned from the server."); }
       }
     } catch (error: unknown) {
-      if (axios.isAxiosError(error)) showToast(`Server Error (${error.response?.status || "Unknown"}): ${error.response?.data?.message || error.message}`);
+      if (axios.isCancel(error)) showToast("Prompt run stopped.", 'info');
+      else if (axios.isAxiosError(error)) showToast(`Server Error (${error.response?.status || "Unknown"}): ${error.response?.data?.message || error.message}`);
       else if (error instanceof Error) showToast(`Error: ${error.message}`);
       else showToast("An unknown error occurred.");
-    } finally { setIsLoading(false); }
+    } finally { setIsLoading(false); setIsRunningPromptNow(false); runPromptAbortRef.current = null; }
   };
 
   useEffect(() => {
@@ -1586,7 +1602,7 @@ export default function CXO() {
                   title="Run"
                   className="flex-shrink-0 p-2 border-2 border-white text-white rounded-lg hover:bg-white/10 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
                 >
-                  {isLoading ? <Spinner /> : <Play className="w-4 h-4" />}
+                  <Play className="w-4 h-4" />
                 </button>
                 <button
                   onClick={handleSavePrompt}
@@ -1597,6 +1613,15 @@ export default function CXO() {
                 </button>
               </div>
             </div>
+
+            {/* Full "Running your prompt" card while Run is specifically in flight --
+                the Run button itself keeps its own small inline Spinner for any
+                loading state (Reprompt/Save/etc share isLoading too). */}
+            {isRunningPromptNow && (
+              <div className="mx-5 mb-4">
+                <RunningLoading onStop={handleStopRunningPrompt} />
+              </div>
+            )}
 
             {/* Results area */}
             <div className="px-5 pb-20">
@@ -1645,7 +1670,7 @@ export default function CXO() {
                       runResult.table?.columns?.length > 0 ? (() => {
                         const sourceRows = translatedCxoResultData.length > 0 ? translatedCxoResultData : runResult.table.data;
                         const filteredRows = tableFilterText.trim()
-                          ? sourceRows.filter(row => row.some(cell => (cell ?? '').toLowerCase().includes(tableFilterText.trim().toLowerCase())))
+                          ? sourceRows.filter(row => row.some(cell => String(cell ?? '').toLowerCase().includes(tableFilterText.trim().toLowerCase())))
                           : sourceRows;
                         const sortedRows = tableSortCol === null ? filteredRows : [...filteredRows].sort((a, b) => {
                           const cmp = compareTableCells(a[tableSortCol], b[tableSortCol]);
