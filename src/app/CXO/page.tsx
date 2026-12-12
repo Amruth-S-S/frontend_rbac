@@ -21,7 +21,7 @@ import {
 import { Bar, Line, Pie } from 'react-chartjs-2';
 import RunningLoading from '../components/RunningLoading';
 import { useRouter } from 'next/navigation';
-import { Menu, X, BarChart2, FileText, PieChart, TrendingUp, Database, Users, LayoutDashboard, BookOpen, Play, ChevronRight, ArrowUpDown, Maximize2, Sparkles, MessageSquare, Filter, ChevronLeft } from 'lucide-react';
+import { Menu, X, BarChart2, FileText, PieChart, TrendingUp, Database, Users, LayoutDashboard, BookOpen, Play, ChevronRight, ArrowUpDown, Maximize2, Sparkles, MessageSquare, Filter, ChevronLeft, MessageCircle, Loader2 } from 'lucide-react';
 import KPIDashboard from '../Dashboard/page';
 import dynamic from 'next/dynamic';
 
@@ -234,6 +234,12 @@ export default function CXO() {
   const [selectedDemoBoardId, setSelectedDemoBoardId] = useState<number | null>(null);
   const [demoBoardName, setDemoBoardName] = useState('');
   const [showDownloadModal, setShowDownloadModal] = useState(false);
+  const [showEmailModal, setShowEmailModal] = useState(false);
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [emailData, setEmailData] = useState({ email: '', subject: '', message: '', tableOption: 'limited', reportType: '' });
+  const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
+  const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
+  const [whatsappData, setWhatsappData] = useState({ phoneNumber: '', message: '', tableOption: 'limited', reportType: '' });
   const [homeSection, setHomeSection] = useState<"mainboard" | "demo" | null>(null);
 
   const handleVoiceInput = () => {
@@ -769,7 +775,7 @@ export default function CXO() {
     saveAs(data, "table_data.xlsx");
   };
 
-  const downloadPPT = (includeTableData = true, tableRowOption = 'limited') => {
+  const downloadPPT = async (includeTableData = true, tableRowOption = 'limited', returnAsBase64 = false): Promise<string | void> => {
     try {
       let ppt = new PptxGenJS();
       ppt.author = "Data Analysis Tool";
@@ -896,8 +902,112 @@ export default function CXO() {
       else if (tableRowOption === 'all') fileName += "_All_Data";
       else fileName += "_Limited_Data";
       fileName += ".pptx";
-      ppt.writeFile({ fileName });
-    } catch (e) { console.error(e); }
+
+      if (returnAsBase64) {
+        return await ppt.write({ outputType: 'base64' }) as string;
+      } else {
+        ppt.writeFile({ fileName });
+      }
+    } catch (e) {
+      console.error(e);
+      if (returnAsBase64) throw e;
+    }
+  };
+
+  const sendViaEmail = async (includeTable: boolean | undefined, tableOption: string | undefined) => {
+    if (!emailData.email) {
+      showToast('Please enter a recipient email address');
+      return;
+    }
+    setIsSendingEmail(true);
+    try {
+      const pptBase64 = await downloadPPT(
+        includeTable ?? true,
+        tableOption ?? 'limited',
+        true
+      ) as string;
+
+      if (!pptBase64) {
+        throw new Error('Failed to generate PPT — please check that there is chart/table data available.');
+      }
+
+      const response = await fetch('/api/send-report-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipientEmail: emailData.email,
+          subject: emailData.subject || 'Your Data Analysis Report',
+          message: emailData.message || '',
+          reportType: includeTable ? 'complete' : 'charts-only',
+          tableOption: tableOption || 'limited',
+          pptBase64,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        const errMsg = result.error || result.message || `HTTP ${response.status}`;
+        if (errMsg.includes('OverQuota') || errMsg.includes('out of storage space')) {
+          throw new Error("The recipient's email inbox is full. Please use a different email address.");
+        }
+        throw new Error(errMsg);
+      }
+
+      showToast('Email sent successfully!', 'info');
+    } catch (error) {
+      console.error('Error sending email:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showToast(`Failed to send email: ${errorMessage}`);
+    } finally {
+      setIsSendingEmail(false);
+      setShowEmailModal(false);
+      setShowDownloadModal(false);
+    }
+  };
+
+  const sendViaWhatsApp = async (includeTable: boolean | undefined, tableOption: string | undefined) => {
+    if (!whatsappData.phoneNumber) {
+      showToast('Please enter a recipient WhatsApp number');
+      return;
+    }
+    setIsSendingWhatsApp(true);
+    try {
+      const pptBase64 = await downloadPPT(
+        includeTable ?? true,
+        tableOption ?? 'limited',
+        true
+      ) as string;
+
+      if (!pptBase64) {
+        throw new Error('Failed to generate PPT — please check that there is chart/table data available.');
+      }
+
+      const response = await fetch('/api/send-whatsapp-document', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phoneNumber: whatsappData.phoneNumber,
+          pptBase64,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || result.error || `HTTP ${response.status}`);
+      }
+
+      showToast('WhatsApp document sent successfully!', 'info');
+    } catch (error) {
+      console.error('Error sending WhatsApp message:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showToast(`Failed to send WhatsApp message: ${errorMessage}`);
+    } finally {
+      setIsSendingWhatsApp(false);
+      setShowWhatsAppModal(false);
+      setShowDownloadModal(false);
+    }
   };
 
   const handleRePrompt = async () => {
@@ -1966,12 +2076,30 @@ export default function CXO() {
             <h3 className="text-xl font-bold text-blue-700 mb-4">Download Report Options</h3>
             <p className="font-bold mb-2">Charts Only:</p>
             <p className="mb-4">Please select the type of report you would like to download:</p>
-            <div className="flex gap-2 mb-4">
+            <div className="grid grid-cols-3 gap-2 mb-4">
               <button
                 onClick={() => { setShowDownloadModal(false); downloadPPT(false, 'limited'); }}
-                className="flex-1 py-2 bg-blue-600 text-white rounded font-medium hover:bg-blue-700 transition-colors"
+                className="py-2 bg-blue-600 text-white rounded font-medium hover:bg-blue-700 transition-colors text-sm"
               >
                 Download
+              </button>
+              <button
+                onClick={() => {
+                  setEmailData(prev => ({ ...prev, reportType: 'charts-only', tableOption: 'limited' }));
+                  setShowEmailModal(true);
+                }}
+                className="py-2 bg-green-600 text-white rounded font-medium hover:bg-green-700 transition-colors text-sm"
+              >
+                Send via Email
+              </button>
+              <button
+                onClick={() => {
+                  setWhatsappData(prev => ({ ...prev, reportType: 'charts-only', tableOption: 'limited' }));
+                  setShowWhatsAppModal(true);
+                }}
+                className="py-2 bg-[#25D366] text-white rounded font-medium hover:bg-[#1ebe5d] transition-colors text-sm flex items-center justify-center gap-1"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
               </button>
             </div>
             <div className="border-t border-gray-200 pt-4 mb-4">
@@ -1986,7 +2114,7 @@ export default function CXO() {
                   <label htmlFor="cxoAllRows">All table rows</label>
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   onClick={() => {
                     const el = document.querySelector('input[name="cxoTableRows"]:checked') as HTMLInputElement | null;
@@ -1994,9 +2122,31 @@ export default function CXO() {
                     setShowDownloadModal(false);
                     downloadPPT(true, opt);
                   }}
-                  className="flex-1 py-2 bg-blue-600 text-white rounded font-medium hover:bg-blue-700 transition-colors"
+                  className="py-2 bg-blue-600 text-white rounded font-medium hover:bg-blue-700 transition-colors text-sm"
                 >
                   Download
+                </button>
+                <button
+                  onClick={() => {
+                    const el = document.querySelector('input[name="cxoTableRows"]:checked') as HTMLInputElement | null;
+                    const opt = el ? el.value : 'limited';
+                    setEmailData(prev => ({ ...prev, reportType: 'complete', tableOption: opt }));
+                    setShowEmailModal(true);
+                  }}
+                  className="py-2 bg-green-600 text-white rounded font-medium hover:bg-green-700 transition-colors text-sm"
+                >
+                  Send via Email
+                </button>
+                <button
+                  onClick={() => {
+                    const el = document.querySelector('input[name="cxoTableRows"]:checked') as HTMLInputElement | null;
+                    const opt = el ? el.value : 'limited';
+                    setWhatsappData(prev => ({ ...prev, reportType: 'complete', tableOption: opt }));
+                    setShowWhatsAppModal(true);
+                  }}
+                  className="py-2 bg-[#25D366] text-white rounded font-medium hover:bg-[#1ebe5d] transition-colors text-sm flex items-center justify-center gap-1"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
                 </button>
               </div>
             </div>
@@ -2006,6 +2156,207 @@ export default function CXO() {
             >
               Cancel
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Email Modal */}
+      {showEmailModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center" style={{ zIndex: 9999 }}>
+          <div className="bg-white p-3 rounded-lg shadow-xl max-w-sm w-full mx-4">
+            <h3 className="text-base font-bold text-green-700 mb-1.5">Send Report via Email</h3>
+
+            <div className="mb-2 p-1.5 bg-blue-50 border-l-4 border-blue-400 rounded">
+              <p className="text-xs text-blue-800">
+                <strong>Report Type:</strong> {emailData.reportType === 'charts-only' ? 'Charts Only' : 'Complete Report'}
+                {emailData.reportType === 'complete' && (
+                  <><br /><strong>Table Data:</strong> {emailData.tableOption === 'all' ? 'All rows' : 'First 20 rows only'}</>
+                )}
+              </p>
+            </div>
+
+            <form className="space-y-2">
+              <div>
+                <label htmlFor="cxoRecipientEmail" className="block text-xs font-medium text-gray-700 mb-0.5">
+                  Recipient Email Address *
+                </label>
+                <input
+                  type="email"
+                  id="cxoRecipientEmail"
+                  value={emailData.email}
+                  onChange={(e) => setEmailData(prev => ({ ...prev, email: e.target.value }))}
+                  className="w-full px-2 py-1 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                  placeholder="recipient@example.com"
+                  required
+                />
+              </div>
+
+              <div>
+                <label htmlFor="cxoEmailSubject" className="block text-xs font-medium text-gray-700 mb-0.5">
+                  Subject
+                </label>
+                <input
+                  type="text"
+                  id="cxoEmailSubject"
+                  value={emailData.subject}
+                  onChange={(e) => setEmailData(prev => ({ ...prev, subject: e.target.value }))}
+                  className="w-full px-2 py-1 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                  placeholder="Data Analysis Report"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="cxoEmailMessage" className="block text-xs font-medium text-gray-700 mb-0.5">
+                  Additional Message (Optional)
+                </label>
+                <textarea
+                  id="cxoEmailMessage"
+                  value={emailData.message}
+                  onChange={(e) => setEmailData(prev => ({ ...prev, message: e.target.value }))}
+                  rows={1}
+                  className="w-full px-2 py-1 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none"
+                  placeholder="Enter any additional message..."
+                />
+              </div>
+
+              <div className="bg-yellow-50 border-l-4 border-yellow-400 p-1.5 rounded">
+                <div className="flex">
+                  <div className="flex-shrink-0">
+                    <svg className="h-3.5 w-3.5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+                      <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="ml-1.5">
+                    <p className="text-[11px] leading-tight text-yellow-700">
+                      This will open your default email client. The report file will need to be manually attached.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-0.5">
+                <button
+                  type="button"
+                  disabled={isSendingEmail}
+                  onClick={() => {
+                    if (!emailData.email) {
+                      showToast('Please enter a recipient email address');
+                      return;
+                    }
+                    const includeTable = emailData.reportType === 'complete';
+                    const tableOption = emailData.tableOption || 'limited';
+                    sendViaEmail(includeTable, tableOption);
+                  }}
+                  className="flex-1 py-1.5 text-sm bg-green-600 text-white rounded font-medium hover:bg-green-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {isSendingEmail && (
+                    <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24" fill="none">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                  )}
+                  {isSendingEmail ? 'Sending...' : 'Send Email'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isSendingEmail}
+                  onClick={() => {
+                    setShowEmailModal(false);
+                    setEmailData({ email: '', subject: '', message: '', tableOption: 'limited', reportType: '' });
+                  }}
+                  className="flex-1 py-1.5 text-sm bg-gray-200 text-gray-800 rounded border border-gray-300 hover:bg-gray-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* WhatsApp Modal */}
+      {showWhatsAppModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center" style={{ zIndex: 9999 }}>
+          <div className="bg-white p-6 rounded-lg shadow-xl max-w-lg w-full mx-4">
+            <h3 className="text-xl font-bold text-[#25D366] mb-4">Send Report via WhatsApp</h3>
+
+            <div className="mb-4 p-3 bg-blue-50 border-l-4 border-blue-400 rounded">
+              <p className="text-sm text-blue-800">
+                <strong>Report Type:</strong> {whatsappData.reportType === 'charts-only' ? 'Charts Only' : 'Complete Report'}
+                {whatsappData.reportType === 'complete' && (
+                  <><br /><strong>Table Data:</strong> {whatsappData.tableOption === 'all' ? 'All rows' : 'First 20 rows only'}</>
+                )}
+              </p>
+            </div>
+
+            <form className="space-y-4">
+              <div>
+                <label htmlFor="cxoWhatsappNumber" className="block text-sm font-medium text-gray-700 mb-1">
+                  Recipient WhatsApp Number *
+                </label>
+                <input
+                  type="tel"
+                  id="cxoWhatsappNumber"
+                  value={whatsappData.phoneNumber}
+                  onChange={(e) => setWhatsappData(prev => ({ ...prev, phoneNumber: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#25D366] focus:border-transparent"
+                  placeholder="+919876543210"
+                  required
+                />
+                <p className="mt-1 text-xs text-gray-400">Include the country code, e.g. +91 for India.</p>
+              </div>
+
+              <div className="bg-yellow-50 border-l-4 border-yellow-400 p-3 rounded">
+                <div className="flex">
+                  <div className="flex-shrink-0">
+                    <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+                      <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="ml-3">
+                    <p className="text-sm text-yellow-700">
+                      The PPT is generated automatically and sent as a WhatsApp document to this number the moment you click Send — no need to attach anything yourself.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!whatsappData.phoneNumber) {
+                      showToast('Please enter a recipient WhatsApp number');
+                      return;
+                    }
+                    const includeTable = whatsappData.reportType === 'complete';
+                    const tableOption = whatsappData.tableOption || 'limited';
+                    sendViaWhatsApp(includeTable, tableOption);
+                  }}
+                  disabled={isSendingWhatsApp}
+                  className="flex-1 py-2 bg-[#25D366] text-white rounded font-medium hover:bg-[#1ebe5d] transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {isSendingWhatsApp ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Sending…
+                    </>
+                  ) : (
+                    'Send WhatsApp'
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowWhatsAppModal(false);
+                    setWhatsappData({ phoneNumber: '', message: '', tableOption: 'limited', reportType: '' });
+                  }}
+                  disabled={isSendingWhatsApp}
+                  className="flex-1 py-2 bg-gray-200 text-gray-800 rounded border border-gray-300 hover:bg-gray-300 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
