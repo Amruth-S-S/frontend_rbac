@@ -4490,9 +4490,9 @@ const SpeechRecognition =
                 className="flex items-center gap-2 text-gray-700 hover:bg-gray-50 px-3 py-1.5 rounded-md transition-colors border border-gray-200 text-sm"
               >
                 <span className="text-sm font-medium">
-                  {location.pathname === '/Container'
+                  {pathname === '/Container'
                     ? t('header.consultantRole')
-                    : location.pathname === '/CXO'
+                    : pathname === '/CXO'
                     ? t('header.cxoRole')
                     : t('header.selectScreen')}
                 </span>
@@ -4514,13 +4514,13 @@ const SpeechRecognition =
                 >
                   <a
                     href="/Consultant"
-                    className={`block px-4 py-2 text-sm ${location.pathname === '/Container' ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700 hover:bg-gray-50'}`}
+                    className={`block px-4 py-2 text-sm ${pathname === '/Container' ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700 hover:bg-gray-50'}`}
                   >
                     {t('header.consultantRole')}
                   </a>
                   <a
                     href="/CXO"
-                    className={`block px-4 py-2 text-sm ${location.pathname === '/CXO' ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-100'}`}
+                    className={`block px-4 py-2 text-sm ${pathname === '/CXO' ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-100'}`}
                   >
                     {t('header.cxoRole')}
                   </a>
@@ -4547,7 +4547,7 @@ const SpeechRecognition =
               </div>
 
               <h1 className="text-2xl font-bold text-gray-900 mb-1.5">
-                Welcome back, {location.pathname === '/CXO' ? t('header.cxoRole') : t('header.consultantRole')}
+                Welcome back, {pathname === '/CXO' ? t('header.cxoRole') : t('header.consultantRole')}
               </h1>
               <p className="text-sm text-gray-500 mb-7">
                 To get started, create a mainboard or pick one from the sidebar to continue your work.
@@ -4598,9 +4598,9 @@ const SpeechRecognition =
               className="flex items-center gap-2 text-gray-700 hover:bg-gray-50 px-3 py-1.5 rounded-md transition-colors border border-gray-200 text-sm"
             >
               <span className="text-sm font-medium">
-                {location.pathname === '/Container'
+                {pathname === '/Container'
                   ? t('header.consultantRole')
-                  : location.pathname === '/CXO'
+                  : pathname === '/CXO'
                   ? t('header.cxoRole')
                   : t('header.selectScreen')}
               </span>
@@ -4622,13 +4622,13 @@ const SpeechRecognition =
               >
                 <a
                   href="/Consultant"
-                  className={`block px-4 py-2 text-sm ${location.pathname === '/Container' ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700 hover:bg-gray-50'}`}
+                  className={`block px-4 py-2 text-sm ${pathname === '/Container' ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700 hover:bg-gray-50'}`}
                 >
                   {t('header.consultantRole')}
                 </a>
                 <a
                   href="/CXO"
-                  className={`block px-4 py-2 text-sm ${location.pathname === '/CXO' ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-100'}`}
+                  className={`block px-4 py-2 text-sm ${pathname === '/CXO' ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-100'}`}
                 >
                   {t('header.cxoRole')}
                 </a>

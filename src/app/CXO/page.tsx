@@ -21,7 +21,7 @@ import {
 import { Bar, Line, Pie } from 'react-chartjs-2';
 import RunningLoading from '../components/RunningLoading';
 import { useRouter } from 'next/navigation';
-import { Menu, X, BarChart2, FileText, PieChart, TrendingUp, Database, Users, LayoutDashboard, BookOpen, Play, ChevronRight, ArrowUpDown, Maximize2, Sparkles, MessageSquare, Filter, ChevronLeft, MessageCircle, Loader2 } from 'lucide-react';
+import { Menu, X, BarChart2, FileText, PieChart, TrendingUp, Database, Users, LayoutDashboard, BookOpen, Play, ChevronRight, ArrowUpDown, Maximize2, Sparkles, MessageSquare, Filter, ChevronLeft, MessageCircle, Loader2, Pencil, Trash2 } from 'lucide-react';
 import KPIDashboard from '../Dashboard/page';
 import dynamic from 'next/dynamic';
 
@@ -79,6 +79,17 @@ interface UserData {
   userId: string;
   userRole: string;
   userName: string;
+}
+
+interface PromptComment {
+  id: number;
+  comment_text: string;
+  prompt_id: number;
+  user_id: number | null;
+  user_name: string | null;
+  is_edited: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export default function CXO() {
@@ -241,6 +252,181 @@ export default function CXO() {
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
   const [whatsappData, setWhatsappData] = useState({ phoneNumber: '', message: '', tableOption: 'limited', reportType: '' });
   const [homeSection, setHomeSection] = useState<"mainboard" | "demo" | null>(null);
+  const [promptOutputTypes, setPromptOutputTypes] = useState<Record<string, string>>({});
+  // skipNextOutputTypesSaveRef guards against the save-effect firing with the stale
+  // (pre-load) state in the same commit as the load-effect — without it, that first
+  // save would silently overwrite the just-restored data with {} before the restored
+  // state even reaches a render.
+  const skipNextOutputTypesSaveRef = useRef(false);
+  useEffect(() => {
+    if (!selectedBoardId) return;
+    try {
+      const stored = localStorage.getItem(`prompt_output_types_${selectedBoardId}`);
+      skipNextOutputTypesSaveRef.current = true;
+      setPromptOutputTypes(stored ? JSON.parse(stored) : {});
+    } catch {}
+  }, [selectedBoardId]);
+  useEffect(() => {
+    if (!selectedBoardId) return;
+    if (skipNextOutputTypesSaveRef.current) {
+      skipNextOutputTypesSaveRef.current = false;
+      return;
+    }
+    try {
+      localStorage.setItem(`prompt_output_types_${selectedBoardId}`, JSON.stringify(promptOutputTypes));
+    } catch {}
+  }, [selectedBoardId, promptOutputTypes]);
+
+  const [currentPromptId, setCurrentPromptId] = useState<string | null>(null);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentSaving, setCommentSaving] = useState(false);
+  const [deletingCommentId, setDeletingCommentId] = useState<number | null>(null);
+  const [commentsMap, setCommentsMap] = useState<Record<string, PromptComment[]>>({});
+  const [isCommentOpen, setIsCommentOpen] = useState(false);
+  const [editingCommentId, setEditingCommentId] = useState<number | null>(null);
+  const [commentText, setCommentText] = useState('');
+
+  const handleCommentClick = async (promptId: string) => {
+    setCurrentPromptId(promptId);
+    setIsCommentOpen(true);
+    setEditingCommentId(null);
+    setCommentText('');
+    await fetchComments(promptId);
+  };
+
+  const fetchComments = async (promptId: string) => {
+    try {
+      setCommentsLoading(true);
+      const response = await fetch(
+        `${API_BASE_URL}/main-boards/boards/prompts/${promptId}/comments?order_by=created_at&order_dir=DESC`,
+        {
+          headers: {
+            "Content-Type": "application/json",
+            "X-API-Key": EXCEL_API_KEY,
+          },
+        }
+      );
+      if (!response.ok) throw new Error('Failed to fetch comments');
+      const data = await response.json();
+      const comments: PromptComment[] = Array.isArray(data) ? data : data.comments || [];
+      setCommentsMap(prev => ({ ...prev, [promptId]: comments }));
+    } catch (error) {
+      console.error('Error fetching comments:', error);
+    } finally {
+      setCommentsLoading(false);
+    }
+  };
+
+  const handleCloseComment = () => {
+    setIsCommentOpen(false);
+    setCommentText('');
+    setEditingCommentId(null);
+  };
+
+  const getCurrentPromptComments = (): PromptComment[] => {
+    if (!currentPromptId) return [];
+    return (commentsMap[currentPromptId] || []).filter(c => !c.comment_text?.startsWith(HEADER_PREFIX));
+  };
+
+  const handleSaveComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentText.trim() || !currentPromptId) return;
+
+    try {
+      setCommentSaving(true);
+
+      if (editingCommentId !== null) {
+        const response = await fetch(
+          `${API_BASE_URL}/main-boards/boards/prompts/comments/${editingCommentId}?comment_text=${encodeURIComponent(commentText)}`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              "X-API-Key": EXCEL_API_KEY,
+            },
+          }
+        );
+        if (!response.ok) throw new Error('Failed to update comment');
+        const data = await response.json();
+        const updatedComment: PromptComment = data.comment;
+
+        setCommentsMap(prev => ({
+          ...prev,
+          [currentPromptId]: (prev[currentPromptId] || []).map(c =>
+            c.id === editingCommentId ? updatedComment : c
+          )
+        }));
+        setEditingCommentId(null);
+      } else {
+        const response = await fetch(
+          `${API_BASE_URL}/main-boards/boards/prompts/${currentPromptId}/comments?comment_text=${encodeURIComponent(commentText)}`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-API-Key": EXCEL_API_KEY,
+            },
+          }
+        );
+        if (!response.ok) throw new Error('Failed to create comment');
+        const data = await response.json();
+        const newComment: PromptComment = data.comment ?? data;
+
+        setCommentsMap(prev => ({
+          ...prev,
+          [currentPromptId]: [newComment, ...(prev[currentPromptId] || [])]
+        }));
+      }
+
+      setCommentText('');
+    } catch (error) {
+      console.error('Error saving comment:', error);
+    } finally {
+      setCommentSaving(false);
+    }
+  };
+
+  const handleEditComment = (commentId: number) => {
+    if (!currentPromptId) return;
+    const commentToEdit = commentsMap[currentPromptId]?.find(c => c.id === commentId);
+    if (commentToEdit) {
+      setCommentText(commentToEdit.comment_text);
+      setEditingCommentId(commentId);
+    }
+  };
+
+  const handleDeleteComment = async (commentId: number) => {
+    if (!currentPromptId) return;
+    try {
+      setDeletingCommentId(commentId);
+      const response = await fetch(
+        `${API_BASE_URL}/main-boards/boards/prompts/comments/${commentId}`,
+        {
+          method: "DELETE",
+          headers: { "X-API-Key": EXCEL_API_KEY },
+        }
+      );
+      if (!response.ok) throw new Error('Failed to delete comment');
+
+      setCommentsMap(prev => ({
+        ...prev,
+        [currentPromptId]: (prev[currentPromptId] || []).filter(c => c.id !== commentId)
+      }));
+    } catch (error) {
+      console.error('Error deleting comment:', error);
+    } finally {
+      setDeletingCommentId(null);
+    }
+  };
+
+  const getCommentCount = (promptId: string): number => {
+    return commentsMap[promptId]?.length || 0;
+  };
+
+  const formatDate = (date: Date | string | number) => {
+    if (!date) return '';
+    return new Date(date).toLocaleString();
+  };
 
   const handleVoiceInput = () => {
   const SpeechRecognition =
@@ -282,6 +468,7 @@ export default function CXO() {
 
   const handleScrollTop = () => {
     scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    document.getElementById('cxo-board-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   useEffect(() => {
@@ -442,6 +629,17 @@ export default function CXO() {
           if (response.data.message?.length > 0) setActiveTab("message");
           else if (response.data.table?.columns?.length > 0) setActiveTab("table");
           else if (response.data.charts?.length > 0) setActiveTab("charts");
+          if (selectedPrompt?.id) {
+            const hasCharts = (response.data.charts ?? []).length > 0;
+            const hasTable = response.data.table?.columns?.length > 0;
+            const hasMessage = (response.data.message?.length ?? 0) > 0;
+            const parts: string[] = [];
+            if (hasCharts) parts.push('C');
+            if (hasTable) parts.push('T');
+            if (hasMessage) parts.push('M');
+            const outputType = parts.length > 0 ? parts.join('') : null;
+            if (outputType) setPromptOutputTypes(prev => ({ ...prev, [selectedPrompt.id]: outputType }));
+          }
         } else { showToast("No data returned from the server."); }
       } else {
         if (!selectedBoardId) { showToast("Board ID is required.", 'info'); setIsLoading(false); setIsRunningPromptNow(false); return; }
@@ -460,6 +658,17 @@ export default function CXO() {
           else if (response.data.table?.columns?.length > 0) setActiveTab("table");
           else if (response.data.charts?.length > 0) setActiveTab("charts");
           setShowCharts(["chart","visualization"].some(k => newPromptName.toLowerCase().includes(k)));
+          if (selectedPrompt?.id) {
+            const hasCharts = (response.data.charts ?? []).length > 0;
+            const hasTable = response.data.table?.columns?.length > 0;
+            const hasMessage = (response.data.message?.length ?? 0) > 0;
+            const parts: string[] = [];
+            if (hasCharts) parts.push('C');
+            if (hasTable) parts.push('T');
+            if (hasMessage) parts.push('M');
+            const outputType = parts.length > 0 ? parts.join('') : null;
+            if (outputType) setPromptOutputTypes(prev => ({ ...prev, [selectedPrompt.id]: outputType }));
+          }
         } else { showToast("No data was returned from the server."); }
       }
     } catch (error: unknown) {
@@ -1027,6 +1236,7 @@ export default function CXO() {
   };
 
   const handleSavePrompt = async () => {
+    if (!newPromptTitle.trim()) { showToast('Add header to save prompt.'); return; }
     if (!newPromptName.trim()) { showToast('Prompt cannot be empty!'); return; }
     if (!selectedBoardId) { showToast('Error: board is not selected.'); return; }
     setIsLoading(true);
@@ -1413,7 +1623,7 @@ export default function CXO() {
         </header>
 
         {/* Content */}
-        <div className="flex-1 overflow-auto p-8">
+        <div id="cxo-board-scroll" className="flex-1 overflow-auto p-8" onScroll={(e) => setShowScrollTop(e.currentTarget.scrollTop > 200)}>
           {cxoView === "dashboard" && !hideUsRestrictedTabs ? (
             <>
               <div className="mb-4">
@@ -1669,7 +1879,7 @@ export default function CXO() {
                   value={newPromptTitle}
                   onChange={e => setNewPromptTitle(e.target.value.slice(0, 100))}
                   maxLength={100}
-                  placeholder="Prompt header (optional)"
+                  placeholder="Prompt header (required)"
                   className="w-full p-2 pr-14 border-2 border-accent rounded text-xs font-semibold bg-tint focus:outline-none focus:ring-2 focus:ring-accent font-heading"
                 />
                 <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 font-body">{100 - newPromptTitle.length}</span>
@@ -1946,27 +2156,11 @@ export default function CXO() {
                 </div>
               )}
 
-              {showScrollTop && (
-    <button
-      onClick={handleScrollTop}
-      className="absolute bottom-6 right-6 bg-accent hover:bg-accent-hover text-white text-xs px-4 py-2 rounded-full shadow-lg transition-all z-50"
-    >
-      ↑ Top
-    </button>
-  )}
             </div>
             </div>
           </div>
         </div>
       )}
-       {/* {showScrollTop && (
-  <button
-    onClick={handleScrollTop}
-    className="fixed bottom-6 right-6 bg-blue-600 hover:bg-blue-700 text-white text-xs px-4 py-2 rounded-full shadow-lg transition-all"
-  >
-    ↑ Top
-  </button>
-)} */}
 
       {/* View Prompts — right-side drawer with a dark overlay */}
       {showPromptsModal && (
@@ -2037,13 +2231,128 @@ export default function CXO() {
                               Use prompt
                             </button>
                           </div>
+                          {promptOutputTypes[prompt.id] && (
+                            <div className="flex items-center gap-1 mt-1.5">
+                              {promptOutputTypes[prompt.id].includes('C') && <span className="w-4 h-4 rounded-full bg-purple-100 text-purple-700 text-[8px] font-bold flex items-center justify-center border border-purple-300" title="Chart">C</span>}
+                              {promptOutputTypes[prompt.id].includes('T') && <span className="w-4 h-4 rounded-full bg-green-100 text-green-700 text-[8px] font-bold flex items-center justify-center border border-green-300" title="Table">T</span>}
+                            </div>
+                          )}
                         </div>
+                        <button
+                          className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-gray-400 hover:text-accent hover:bg-tint transition-colors relative"
+                          onClick={(e) => { e.stopPropagation(); handleCommentClick(prompt.id); }}
+                          title="Comments"
+                        >
+                          <MessageSquare size={13} />
+                          {getCommentCount(prompt.id) > 0 && (
+                            <span className="absolute top-0 right-0 bg-blue-500 text-white text-[8px] rounded-full h-3 w-3 flex items-center justify-center leading-none">
+                              {getCommentCount(prompt.id)}
+                            </span>
+                          )}
+                        </button>
                       </div>
                     );
                   })}
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {isCommentOpen && (
+        <div className="fixed inset-0 flex items-center justify-center z-50">
+          <div className="absolute inset-0 bg-black bg-opacity-50" onClick={handleCloseComment} />
+          <div className="bg-white w-96 max-w-md rounded-lg shadow-lg z-10 relative">
+            <div className="p-4 border-b flex justify-between items-center">
+              <h3 className="text-sm font-medium">
+                {editingCommentId !== null ? 'Edit Comment' : 'Comments'}
+              </h3>
+              <button onClick={handleCloseComment} className="text-gray-500 hover:text-gray-700">
+                <X size={14} />
+              </button>
+            </div>
+
+            {commentsLoading ? (
+              <div className="px-4 py-6 text-center text-sm text-gray-500">Loading comments...</div>
+            ) : getCurrentPromptComments().length > 0 && !editingCommentId ? (
+              <div className="px-4 py-2 max-h-60 overflow-y-auto">
+                {getCurrentPromptComments().map((comment) => (
+                  <div key={comment.id} className="border-b pb-2 mb-2 last:border-0">
+                    <div className="flex justify-between items-start">
+                      <p className="text-sm text-gray-800">{comment.comment_text}</p>
+                      <div className="flex gap-2 ml-2 shrink-0">
+                        <button
+                          onClick={() => handleEditComment(comment.id)}
+                          className="text-blue-600 hover:text-blue-800"
+                          title="Edit"
+                          disabled={deletingCommentId === comment.id}
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteComment(comment.id)}
+                          className="text-red-600 hover:text-red-800 disabled:opacity-40"
+                          title="Delete"
+                          disabled={deletingCommentId === comment.id}
+                        >
+                          {deletingCommentId === comment.id ? (
+                            <span className="text-[10px]">...</span>
+                          ) : (
+                            <Trash2 size={12} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {comment.is_edited
+                        ? `Edited: ${formatDate(comment.updated_at)}`
+                        : `Added: ${formatDate(comment.created_at)}`}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : !editingCommentId ? (
+              <div className="px-4 py-4 text-center text-sm text-gray-400">No comments yet.</div>
+            ) : null}
+
+            <form onSubmit={handleSaveComment} className="p-3">
+              <textarea
+                className="w-full p-2 border rounded-md mb-3 h-24 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-blue-500"
+                placeholder="Enter your comment here..."
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                disabled={commentSaving}
+                required
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (editingCommentId !== null) {
+                      setEditingCommentId(null);
+                      setCommentText('');
+                    } else {
+                      handleCloseComment();
+                    }
+                  }}
+                  disabled={commentSaving}
+                  className="px-3 py-1 text-xs border rounded-md text-gray-700 hover:bg-gray-100 disabled:opacity-40"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={commentSaving || commentText.trim() === ''}
+                  className="px-3 py-1 text-xs bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed min-w-[60px]"
+                >
+                  {commentSaving
+                    ? (editingCommentId !== null ? 'Updating...' : 'Saving...')
+                    : (editingCommentId !== null ? 'Update' : 'Save')
+                  }
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -2371,7 +2680,16 @@ export default function CXO() {
         ))}
       </div>
 
+      {showScrollTop && (
+        <button
+          onClick={handleScrollTop}
+          className="fixed bottom-6 right-6 bg-accent hover:bg-accent-hover text-white text-xs px-4 py-2 rounded-full shadow-lg transition-all z-[100]"
+        >
+          ↑ Top
+        </button>
+      )}
+
     </div>
-    
+
   );
 }

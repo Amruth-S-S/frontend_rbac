@@ -219,9 +219,10 @@ const Sidebar: React.FC<SidebarProps> = ({ }) => {
         const d = JSON.parse(s);
         userId = d.userId || d.user_id || d.id;
       }
+      if (!userId) userId = sessionStorage.getItem("loggedInUserId") || localStorage.getItem('loggedInUserId') || '';
     }
 
-    if (!userId) return;
+    if (!userId) { setCustomerDbOptions([FALLBACK_CUSTOMER_DB_KEY]); return; }
 
     const res = await fetch(
       `${API_BASE_URL}/main-boards/boards/available-customer-dbs?user_id=${userId}`,
@@ -565,6 +566,11 @@ const Sidebar: React.FC<SidebarProps> = ({ }) => {
   // ─── Create Main Board ────────────────────────────────────────────────────────
   const handleSave = async () => {
     if (!mainBoardName.trim()) { toast.error("Please enter a name for the main board."); return; }
+    const trimmedMainBoardName = mainBoardName.trim().toLowerCase();
+    if (groupRefItems.some(item => (item.name ?? '').trim().toLowerCase() === trimmedMainBoardName)) {
+      toast.error("This main board name is already created. Please use a different name.");
+      return;
+    }
     let currentUserData: { userId?: string } = {};
     if (typeof window !== 'undefined') {
       const s = sessionStorage.getItem('currentUserData');
@@ -598,6 +604,18 @@ const Sidebar: React.FC<SidebarProps> = ({ }) => {
     if (!isEditMode && !selectedBoard?.mainBoardId) { toast.error('Main board ID is missing'); return; }
     if (isEditMode && !editingBoardId) { toast.error('Board ID is missing for editing'); return; }
 
+    const mainBoardForDupeCheck = groupRefItems.find(item => item.main_board_id === selectedBoard?.mainBoardId);
+    if (mainBoardForDupeCheck) {
+      const trimmedBoardName = newBoardName.trim().toLowerCase();
+      const isDuplicate = Object.entries(mainBoardForDupeCheck.boards ?? {}).some(([bId, b]) =>
+        b.is_active && (b.name ?? '').trim().toLowerCase() === trimmedBoardName && (!isEditMode || bId !== editingBoardId)
+      );
+      if (isDuplicate) {
+        toast.error('This board name is already created. Please use a different name.');
+        return;
+      }
+    }
+
     let userId: string | null = null;
     if (typeof window !== 'undefined') {
       const s = sessionStorage.getItem('currentUserData');
@@ -627,7 +645,7 @@ const Sidebar: React.FC<SidebarProps> = ({ }) => {
         setCsvUploadEnabled(editingBoardId, csvUploadEnabled);
         toast.success("Board updated successfully!");
         closeModal();
-        router.push(`/Container?main_board_id=${selectedBoard?.mainBoardId}&board_id=${editingBoardId}`);
+        router.push(`/GroupContainer?main_board_id=${selectedBoard?.mainBoardId}&board_id=${editingBoardId}&screenRole=${currentScreenRole}`);
         fetchGroupRefItems();
       } else {
         const response = await fetch(`${API_BASE_URL}/rbac/boards/?user_id=${userId}&org_id=${orgId}`, {
@@ -645,7 +663,7 @@ const Sidebar: React.FC<SidebarProps> = ({ }) => {
         setCsvUploadEnabled(newBoard.id, csvUploadEnabled);
         toast.success("Board created successfully!");
         closeModal();
-        router.push(`/Container?main_board_id=${selectedBoard!.mainBoardId}&board_id=${newBoard.id}`);
+        router.push(`/GroupContainer?main_board_id=${selectedBoard!.mainBoardId}&board_id=${newBoard.id}&screenRole=${currentScreenRole}`);
         fetchGroupRefItems();
       }
     } catch { toast.error("An unexpected error occurred"); }

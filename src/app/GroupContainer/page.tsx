@@ -223,6 +223,31 @@ function GroupContainerPage() {
   filteredVersion: string | null;
 }>>({});
   const [promptOutputTypes, setPromptOutputTypes] = useState<Record<string, string>>({});
+  // Load/persist the Chart(C)/Table(T)/Message(M) badges per board so they survive
+  // reloads and logout/login — without this they only lived in memory for the tab.
+  // skipNextOutputTypesSaveRef guards against the save-effect firing with the stale
+  // (pre-load) state in the same commit as the load-effect — without it, that first
+  // save would silently overwrite the just-restored data with {} before the restored
+  // state even reaches a render.
+  const skipNextOutputTypesSaveRef = useRef(false);
+  useEffect(() => {
+    if (!boardId) return;
+    try {
+      const stored = localStorage.getItem(`prompt_output_types_${boardId}`);
+      skipNextOutputTypesSaveRef.current = true;
+      setPromptOutputTypes(stored ? JSON.parse(stored) : {});
+    } catch {}
+  }, [boardId]);
+  useEffect(() => {
+    if (!boardId) return;
+    if (skipNextOutputTypesSaveRef.current) {
+      skipNextOutputTypesSaveRef.current = false;
+      return;
+    }
+    try {
+      localStorage.setItem(`prompt_output_types_${boardId}`, JSON.stringify(promptOutputTypes));
+    } catch {}
+  }, [boardId, promptOutputTypes]);
   const [isDropdownOpenn, setIsDropdownOpenn] = useState<string | null>(null);
   const [prompts, setPrompts] = useState<Prompt[]>([]);
   // Map of prompt id → translated prompt_text (for current language)
@@ -518,15 +543,16 @@ function GroupContainerPage() {
   const [showAddDataSourceModal, setShowAddDataSourceModal] = useState(false);
   const [showTopBtn, setShowTopBtn] = useState(false);
   const [showMainTopBtn, setShowMainTopBtn] = useState(false);
-  // The outer content wrapper below is `min-h-full` (grows with content rather
-  // than forcing an extra viewport height on top of the layout's own scroll area),
-  // so the browser window scrolls, not the div — track window scroll instead of
-  // relying on the div's own onScroll.
+  // The "one true scroll container" for tab content (id="main-tab-scroll", below)
+  // is what actually scrolls, not window/body — so the button has to track and
+  // target that div directly, not window.scrollY/window.scrollTo.
   useEffect(() => {
-    const handleWindowScroll = () => setShowMainTopBtn(window.scrollY > 200);
-    window.addEventListener('scroll', handleWindowScroll);
-    return () => window.removeEventListener('scroll', handleWindowScroll);
-  }, []);
+    const el = document.getElementById('main-tab-scroll');
+    if (!el) return;
+    const handleScroll = () => setShowMainTopBtn(el.scrollTop > 200);
+    el.addEventListener('scroll', handleScroll);
+    return () => el.removeEventListener('scroll', handleScroll);
+  }, [activeTab]);
   const [resultTab, setResultTab] = useState('message');
   const [columnMetadata, setColumnMetadata] = useState<any[]>([]);
   const [columnMetaLoading, setColumnMetaLoading] = useState(false);
@@ -4691,7 +4717,7 @@ const SpeechRecognition =
 
       {/* The one true scroll container for tab content — bounded by the flex column
           above, so this is what actually scrolls, not window/body. */}
-      <div className="flex-1 overflow-y-auto">
+      <div id="main-tab-scroll" className="flex-1 overflow-y-auto">
 
         {activeTab === "prompts" && (
           <div className="w-full">
@@ -8486,7 +8512,7 @@ const SpeechRecognition =
           fixed-position overlay, not part of the scrolling tab content) */}
       {showMainTopBtn && (
         <button
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          onClick={() => document.getElementById('main-tab-scroll')?.scrollTo({ top: 0, behavior: 'smooth' })}
           className="fixed bottom-6 right-6 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg z-[60] transition-all"
         >
           ↑ Top
