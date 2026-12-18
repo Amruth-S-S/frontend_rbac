@@ -198,8 +198,20 @@ function GroupContainerPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const boardId = searchParams.get("board_id");
-  const mainBoardId = searchParams.get("main_board_id");
+  const urlBoardId = searchParams.get("board_id");
+  const urlMainBoardId = searchParams.get("main_board_id");
+  // Keep the address bar clean (no ?main_board_id=&board_id=...): whichever board
+  // the URL names gets remembered in localStorage, then the query string itself is
+  // stripped via router.replace — so a bare /GroupContainer reload still restores
+  // the last board instead of landing on an empty state.
+  const boardId = urlBoardId || (typeof window !== 'undefined' ? localStorage.getItem('last_group_container_board_id') : null);
+  const mainBoardId = urlMainBoardId || (typeof window !== 'undefined' ? localStorage.getItem('last_group_container_main_board_id') : null);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (urlBoardId) localStorage.setItem('last_group_container_board_id', urlBoardId);
+    if (urlMainBoardId) localStorage.setItem('last_group_container_main_board_id', urlMainBoardId);
+    if (searchParams.toString()) router.replace(pathname);
+  }, [urlBoardId, urlMainBoardId, pathname, router, searchParams]);
   const [isViewer, setIsViewer] = useState(false);
   const [isEditorOrAnalyst, setIsEditorOrAnalyst] = useState(false);
   // US-based users don't get the Reports / Live Data / KPI Updates tabs.
